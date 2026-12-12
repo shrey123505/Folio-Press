@@ -1,0 +1,6 @@
+{
+  "name": "Folio Press",
+  "description": "Create, format, preview, and export print-ready PDF, Word (DOCX), HTML, Markdown, and plain text documents directly in your browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
