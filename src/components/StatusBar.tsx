@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { Plus, Minus, Maximize2, Minimize2 } from 'lucide-react';
 import type { PageSettings } from '../types/document';
 import { getPaperDimensionsMm } from '../utils/documentEngine';
 
@@ -40,7 +40,7 @@ export function StatusBar({
   const dims = getPaperDimensionsMm(settings.paperSize, settings.orientation);
 
   return (
-    <footer className="no-print flex h-[30px] shrink-0 items-center justify-between gap-2 border-t border-[#E2E6EC] bg-[#F8F9FB] px-2.5 text-[11px] text-[#64748B] sm:gap-4 sm:px-3 sm:text-[11.5px] dark:border-[#2A303C] dark:bg-[#161920] dark:text-[#94A3B8]">
+    <footer className="no-print studio-status flex h-[30px] shrink-0 items-center justify-between gap-2 border-t border-[#E2E6EC] bg-[#F8F9FB] px-2.5 text-[11px] text-[#64748B] sm:gap-4 sm:px-3 sm:text-[11.5px] dark:border-[#2A303C] dark:bg-[#161920] dark:text-[#94A3B8]">
       {/* Left: Live Metrics */}
       <div className="flex min-w-0 items-center gap-1.5 truncate tabular-nums sm:gap-2">
         <span data-testid="word-count" className="font-medium text-[#111827] dark:text-[#F1F5F9]">
@@ -76,27 +76,8 @@ export function StatusBar({
 
       {/* Right: Save Status, Focus Mode & Zoom Slider */}
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        {notice ? (
-          <span role="status" className="max-w-[140px] truncate font-medium text-[#2563EB] sm:max-w-none dark:text-[#60A5FA]">
-            {notice}
-          </span>
-        ) : (
-          <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-            {saveState === 'saving' ? (
-              'Saving…'
-            ) : saveState === 'saved' ? (
-              <>
-                <span className="hidden sm:inline">Saved to IndexedDB ✓</span>
-                <span className="sm:hidden">Saved ✓</span>
-              </>
-            ) : (
-              'Session'
-            )}
-          </span>
-        )}
-
-        <div className="h-3.5 w-px bg-[#E2E6EC] dark:bg-[#2A303C]" />
-
+        {notice && <span role="status" className="studio-toast">{notice}</span>}
+        <span className="status-save">{saveState==='saving'?'Saving…':saveState==='memory'?'Session only':'Saved'}</span>
         <button
           type="button"
           onClick={onToggleZenMode}
@@ -107,7 +88,8 @@ export function StatusBar({
           <span>{zenMode ? 'Exit Focus' : 'Focus'}</span>
         </button>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="zoom-tools">
+          <button aria-label="Zoom out" disabled={zoom<=0.5} onClick={()=>onZoomChange(Math.max(.5,zoom-.1))}><Minus size={14}/></button>
           <input
             type="range"
             min={50}
@@ -118,6 +100,7 @@ export function StatusBar({
             aria-label="Canvas zoom percentage"
             className="h-1 w-20 cursor-pointer accent-[#2563EB]"
           />
+          <button aria-label="Zoom in" disabled={zoom>=2} onClick={()=>onZoomChange(Math.min(2,zoom+.1))}><Plus size={14}/></button>
           <span className="w-9 text-right font-mono text-[11px] tabular-nums text-[#111827] dark:text-[#F1F5F9]">
             {Math.round(zoom * 100)}%
           </span>
@@ -131,7 +114,7 @@ export function StatusBar({
                 : 'text-[#64748B] hover:text-[#111827] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]'
             }`}
           >
-            Fit Width
+            Fit<span className="hidden sm:inline"> Width</span>
           </button>
         </div>
       </div>

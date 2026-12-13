@@ -427,6 +427,9 @@ export function CommandPalette({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, filtered, selectedIndex, onClose]);
 
+  useEffect(()=>{
+    if(open) document.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({block:'nearest'});
+  },[selectedIndex,open]);
   if (!open) return null;
 
   return (
@@ -452,7 +455,7 @@ export function CommandPalette({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search documents, snippets, checkpoints, blocks, or commands…"
             aria-label="Command palette search"
-            className="flex-1 bg-transparent text-sm text-[#111827] placeholder:text-[#94A3B8] focus:outline-none dark:text-[#F1F5F9]"
+            className="min-w-0 flex-1 bg-transparent text-sm text-[#111827] placeholder:text-[#94A3B8] focus:outline-none dark:text-[#F1F5F9]"
           />
           <kbd className="rounded border border-[#E2E6EC] px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] dark:border-[#2A303C] dark:text-[#94A3B8]">
             ESC
@@ -490,7 +493,7 @@ export function CommandPalette({
                         <Icon className="h-3.5 w-3.5 shrink-0 opacity-75" />
                         <span className="truncate font-medium">{item.label}</span>
                       </span>
-                      <span className="shrink-0 text-[11px] opacity-60">
+                      <span className="max-w-[38%] truncate text-[11px] opacity-75">
                         {item.group}
                         {item.hint ? ` · ${item.hint}` : ''}
                       </span>

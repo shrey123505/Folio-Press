@@ -727,7 +727,7 @@ async function renderSheetViaForeignObject(params: {
         : ''
     }${
       resolvedTitle.trim()
-        ? `<h1 style="margin:0 0 12px 0;font-family:${fonts.heading};font-size:38px;line-height:1.15;font-weight:700;color:${
+        ? `<h1 style="margin:0 0 12px 0;font-family:${escapeXmlText(fonts.heading)};font-size:38px;line-height:1.15;font-weight:700;color:${
             isSplit ? '#FFFFFF' : '#111827'
           };">${escapeXmlText(resolvedTitle.trim())}</h1>`
         : ''

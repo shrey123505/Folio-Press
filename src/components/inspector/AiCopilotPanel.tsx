@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { StudioDialog } from '../StudioControls';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Loader2, Replace, Send, Sparkles, X } from 'lucide-react';
 import type { StudioDocument } from '../../types/document';
+import { requestAiAssist, type AiStatusResponse } from '../../utils/aiClient';
 import {
-  requestAiAssist,
-  type AiStatusResponse,
-} from '../../utils/aiClient';
-import { extractPlainTextFromHtml } from '../../utils/documentEngine';
+  parseMarkdownToHtml,
+  sanitizeHtmlFragment,
+  extractPlainTextFromHtml,
+} from '../../utils/documentEngine';
 
 interface AiCopilotPanelProps {
+  readOnly: boolean;
   doc: StudioDocument;
   aiStatus: AiStatusResponse;
   onInsertMarkdown: (markdown: string, mode: 'insert' | 'replace') => void;
@@ -36,11 +39,8 @@ const STARTER_PROMPTS = [
   },
 ];
 
-export function AiCopilotPanel({
-  doc,
-  aiStatus,
-  onInsertMarkdown,
-}: AiCopilotPanelProps) {
+export function AiCopilotPanel({ doc, readOnly, aiStatus, onInsertMarkdown }: AiCopilotPanelProps) {
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [activePresetLabel, setActivePresetLabel] = useState<string | null>(null);
@@ -48,6 +48,11 @@ export function AiCopilotPanel({
   const [previewMarkdown, setPreviewMarkdown] = useState<string | null>(null);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
+  const preview = useRef<HTMLElement>(null);
+  useEffect(() => () => abortController?.abort(), [abortController]);
+  useEffect(() => {
+    if (previewMarkdown) preview.current?.scrollIntoView({ block: 'nearest' });
+  }, [previewMarkdown]);
   const runPrompt = async (textToRun: string, presetLabel: string | null = null) => {
     const trimmed = textToRun.trim();
     if (!trimmed || loading) return;
@@ -67,12 +72,13 @@ export function AiCopilotPanel({
           documentTitle: doc.title,
           documentExcerpt: excerpt,
         },
-        { signal: controller.signal }
+        { signal: controller.signal },
       );
       setPreviewMarkdown(res.markdown);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(
-        err instanceof Error ? err.message : 'Unable to generate content right now. Please try again.'
+        err instanceof Error ? err.message : 'Unable to generate content right now. Please try again.',
       );
     } finally {
       setLoading(false);
@@ -108,39 +114,15 @@ export function AiCopilotPanel({
                 : 'text-[#64748B] dark:text-[#94A3B8]'
             }`}
           >
-            {aiStatus.configured ? 'Ready' : 'Optional'}
+            {aiStatus.configured ? 'Ready' : 'Offline'}
           </span>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
           {aiStatus.configured
             ? 'Powered by Gemini on the server. Preview every draft before inserting into your document.'
-            : 'Offline studio mode active. To enable AI drafting and selection rewrites, set GEMINI_API_KEY in Settings > Secrets.'}
+            : 'Offline studio mode active. To enable AI drafting and selection rewrites, set GEMINI_API_KEY on the server.'}
         </p>
       </div>
-
-      {/* Quick Prompt-to-Document Presets */}
-      <section className="space-y-1.5">
-        <div className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
-          Quick Document Generators
-        </div>
-        <div className="grid grid-cols-1 gap-1.5">
-          {STARTER_PROMPTS.map((item) => {
-            const isThisActive = loading && activePresetLabel === item.label;
-            return (
-              <button
-                key={item.label}
-                type="button"
-                disabled={loading}
-                onClick={() => void handleQuickGeneratorClick(item.label, item.prompt)}
-                className="flex items-center justify-between gap-2 rounded-md border border-[#E2E6EC] bg-white px-2.5 py-2 text-left text-xs font-medium text-[#111827] transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF]/60 disabled:opacity-50 dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#F1F5F9] dark:hover:border-[#3B82F6] dark:hover:bg-blue-500/15"
-              >
-                <span>{item.label}</span>
-                {isThisActive && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />}
-              </button>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Custom Prompt Composer */}
       <form
@@ -154,7 +136,7 @@ export function AiCopilotPanel({
           htmlFor="ai-copilot-prompt"
           className="block text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]"
         >
-          Prompt-to-Document
+          What would you like to draft?
         </label>
         <textarea
           id="ai-copilot-prompt"
@@ -174,7 +156,7 @@ export function AiCopilotPanel({
             {loading ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Drafting with Gemini…</span>
+                <span role="status">Drafting with Gemini…</span>
               </>
             ) : (
               <>
@@ -202,7 +184,12 @@ export function AiCopilotPanel({
           data-testid="ai-error-alert"
           className="flex items-start justify-between gap-2 rounded-md border border-red-300 bg-red-50 p-2.5 text-[11.5px] leading-relaxed text-red-900 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200"
         >
-          <span className="min-w-0 flex-1">{error}</span>
+          <span className="min-w-0 flex-1">
+            {error}{' '}
+            <button className="underline" onClick={() => void runPrompt(prompt)}>
+              Retry
+            </button>
+          </span>
           <button
             type="button"
             onClick={() => setError(null)}
@@ -217,6 +204,7 @@ export function AiCopilotPanel({
       {/* Preview before modifying document */}
       {previewMarkdown && (
         <section
+          ref={preview}
           data-testid="ai-preview-card"
           className="space-y-2 rounded-lg border border-[#2563EB] bg-white p-3 shadow-sm dark:border-[#3B82F6] dark:bg-[#1E222B]"
         >
@@ -233,10 +221,21 @@ export function AiCopilotPanel({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="studio-scroll max-h-56 overflow-y-auto rounded border border-[#E2E6EC] bg-[#F8F9FB] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#1F2937] dark:border-[#2A303C] dark:bg-[#161920] dark:text-[#E2E8F0]">
-            {previewMarkdown}
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div
+            className="draft-preview"
+            dangerouslySetInnerHTML={{
+              __html: sanitizeHtmlFragment(parseMarkdownToHtml(previewMarkdown).contentHtml),
+            }}
+          />
+          <details>
+            <summary>Markdown source</summary>
+            <pre className="whitespace-pre-wrap break-words text-xs">{previewMarkdown}</pre>
+          </details>
+          {readOnly && <p className="text-xs">Switch to editing to use this draft.</p>}
+          <fieldset
+            disabled={readOnly || loading}
+            className="grid grid-cols-2 gap-1.5 disabled:opacity-50"
+          >
             <button
               type="button"
               onClick={() => {
@@ -246,22 +245,68 @@ export function AiCopilotPanel({
               className="inline-flex items-center justify-center gap-1 rounded-md bg-[#2563EB] py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8]"
             >
               <ArrowDownToLine className="h-3 w-3" />
-              <span>Insert Below</span>
+              <span>Insert</span>
             </button>
             <button
               type="button"
               onClick={() => {
-                onInsertMarkdown(previewMarkdown, 'replace');
-                setPreviewMarkdown(null);
+                setConfirmReplace(true);
               }}
               className="inline-flex items-center justify-center gap-1 rounded-md border border-[#E2E6EC] bg-white py-1.5 text-[11px] font-semibold text-[#111827] hover:border-[#2563EB] dark:border-[#2A303C] dark:bg-[#161920] dark:text-[#F1F5F9]"
             >
               <Replace className="h-3 w-3" />
               <span>Replace Doc</span>
             </button>
-          </div>
+          </fieldset>
         </section>
       )}
+      {confirmReplace && previewMarkdown && (
+        <StudioDialog title="Replace document?" onClose={() => setConfirmReplace(false)}>
+          <p className="dialog-copy">Replace the current document with this draft?</p>
+          <div className="dialog-actions">
+            <button data-initial-focus onClick={() => setConfirmReplace(false)}>
+              Cancel
+            </button>
+            <button
+              className="danger"
+              onClick={() => {
+                onInsertMarkdown(previewMarkdown, 'replace');
+                setPreviewMarkdown(null);
+                setConfirmReplace(false);
+              }}
+            >
+              Confirm
+            </button>
+          </div>
+        </StudioDialog>
+      )}
+      <section className="space-y-1.5">
+        <div className="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">Quick drafts</div>
+        <div className="grid grid-cols-1 gap-1.5">
+          {STARTER_PROMPTS.map((item, index) => {
+            const isThisActive = loading && activePresetLabel === item.label;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                disabled={loading}
+                onClick={() => void handleQuickGeneratorClick(item.label, item.prompt)}
+                className="flex items-center justify-between gap-2 rounded-md border border-[#E2E6EC] bg-white px-2.5 py-2 text-left text-xs font-medium text-[#111827] transition-colors hover:border-[#2563EB] hover:bg-[#EFF6FF]/60 disabled:opacity-50 dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#F1F5F9] dark:hover:border-[#3B82F6] dark:hover:bg-blue-500/15"
+              >
+                <span>
+                  <small className="block opacity-75">
+                    {['Finance', 'Correspondence', 'Summary', 'Planning'][index]}
+                  </small>
+                  {item.label}
+                </span>
+                {isThisActive && (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

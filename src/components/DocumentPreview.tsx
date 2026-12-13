@@ -307,6 +307,7 @@ export function DocumentPreview({
 
   return (
     <div
+      style={!compact && !fitWidth && !isMobile ? {minWidth: Math.ceil(pageWidthPx * effectiveScale) + 40} : undefined}
       className={`flex w-full flex-col items-center ${
         isMobile ? 'px-2.5 py-3' : compact ? 'px-4 py-4' : 'px-5 py-6'
       }`}

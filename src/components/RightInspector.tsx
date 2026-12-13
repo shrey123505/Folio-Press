@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  BookOpen,
+  Check, BookOpen,
   ChevronDown,
   FileStack,
   History,
@@ -83,6 +83,7 @@ interface RightInspectorProps {
   onJumpToChange: (from: number, to: number) => void;
   // AI Copilot props
   aiStatus: AiStatusResponse;
+  readOnly: boolean;
   onAiInsertMarkdown: (markdown: string, mode: 'insert' | 'replace') => void;
 }
 
@@ -170,7 +171,7 @@ export function RightInspector({
   onRejectAllChanges,
   onJumpToChange,
   aiStatus,
-  onAiInsertMarkdown,
+  readOnly, onAiInsertMarkdown,
 }: RightInspectorProps) {
   const [newVarKey, setNewVarKey] = useState('');
   const [newVarValue, setNewVarValue] = useState('');
@@ -352,7 +353,7 @@ export function RightInspector({
       </div>
 
       {/* Scrollable Inspector Body */}
-      <div className="studio-scroll flex-1 overflow-y-auto">
+      <div key={activeTab} className="studio-scroll flex-1 overflow-y-auto">
         {activeTab === 'design' && (
           <div className="space-y-2.5 p-3">
             {/* 1. Style Presets Accordion */}
@@ -363,7 +364,7 @@ export function RightInspector({
               open={openSections.presets}
               onToggle={() => toggleSection('presets')}
             >
-              <div className="space-y-1.5">
+              <div className="preset-grid">
                 {DOCUMENT_STYLE_PRESETS.map((preset) => {
                   const isActive = settings.stylePreset === preset.id;
                   return (
@@ -372,31 +373,16 @@ export function RightInspector({
                       type="button"
                       data-testid={`style-preset-${preset.id}`}
                       onClick={() => onUpdateSettings(preset.patch)}
-                      aria-pressed={isActive}
+                      aria-pressed={isActive} title={preset.name+" · "+preset.tagline} aria-label={preset.name}
                       className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors ${
                         isActive
                           ? 'border-[#2563EB] bg-[#EFF6FF]/80 dark:border-[#3B82F6] dark:bg-blue-500/15'
                           : 'border-[#E2E6EC] bg-white hover:border-[#CBD5E1] dark:border-[#2A303C] dark:bg-[#1E222B] dark:hover:border-[#3B4454]'
                       }`}
                     >
-                      <span className="flex shrink-0 flex-col gap-0.5">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-black/15"
-                          style={{ backgroundColor: preset.swatches[0] }}
-                        />
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-black/15"
-                          style={{ backgroundColor: preset.swatches[1] }}
-                        />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-[#111827] dark:text-[#F1F5F9]">
-                          {preset.name}
-                        </span>
-                        <span className="block truncate text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
-                          {preset.tagline}
-                        </span>
-                      </span>
+                      <b className={'doc-font-'+preset.patch.fontTheme} style={{color:preset.swatches[0],background:preset.swatches[1]}}>Aa</b>
+                      <span>{preset.name.split(' (')[0]}</span>
+                      {isActive && <Check size={13}/>}
                     </button>
                   );
                 })}
@@ -1481,7 +1467,7 @@ export function RightInspector({
         )}
 
         {activeTab === 'ai' && (
-          <AiCopilotPanel
+          <AiCopilotPanel key={doc.id} readOnly={readOnly}
             doc={doc}
             aiStatus={aiStatus}
             onInsertMarkdown={onAiInsertMarkdown}

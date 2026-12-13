@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import {
+  FileText, History, MessageSquare, Sun, Moon, Maximize2, Eye, PenLine, SlidersHorizontal,
   AlignCenter,
   AlignJustify,
   AlignLeft,
@@ -42,9 +43,19 @@ import {
   Undo2,
 } from 'lucide-react';
 import { insertTableAtTopLevel } from '../editor/blockInsert';
-import type { PageSettings } from '../types/document';
+import { StudioMenu } from './StudioControls';
+import type { PageSettings, RightInspectorTab } from '../types/document';
 
 interface FormattingRibbonProps {
+  onInspect: (tab:RightInspectorTab) => void;
+  onAddComment: () => void;
+  suggesting: boolean;
+  onTrack: () => void;
+  onFocus: () => void;
+  onPreview: () => void;
+  onCompare: () => void;
+  dark: boolean;
+  onTheme: () => void;
   editor: Editor | null;
   settings: PageSettings;
   showRuler: boolean;
@@ -99,6 +110,7 @@ function computePopoverCoords(trigger: HTMLElement | null, menuWidth: number) {
 }
 
 export function FormattingRibbon({
+  onInspect, onAddComment, suggesting, onTrack, onFocus, onPreview, onCompare, dark, onTheme,
   editor,
   settings,
   showRuler,
@@ -114,6 +126,14 @@ export function FormattingRibbon({
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [insertCoords, setInsertCoords] = useState<{ top: number; left: number }>({ top: 88, left: 12 });
 
+  const strip=useRef<HTMLDivElement>(null);
+  const [overflow,setOverflow] = useState(false);
+  useEffect(()=>{
+    const bar=strip.current!;
+    const observer=new ResizeObserver(()=>setOverflow(bar.scrollWidth>bar.parentElement!.clientWidth-parseFloat(getComputedStyle(bar.parentElement!).paddingInlineStart)*2+1));
+    observer.observe(bar.parentElement!);
+    return ()=>observer.disconnect();
+  },[]);
   const insertBtnRef = useRef<HTMLButtonElement>(null);
   const insertPortalRef = useRef<HTMLDivElement>(null);
   const textColorBtnRef = useRef<HTMLButtonElement>(null);
@@ -122,6 +142,8 @@ export function FormattingRibbon({
 
   useEffect(() => {
     if (!insertMenuOpen && !colorMenu) return;
+    const popup = insertMenuOpen ? insertPortalRef.current : colorPortalRef.current;
+    popup?.querySelector('button')?.focus({preventScroll:true});
     const onClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (
@@ -142,6 +164,7 @@ export function FormattingRibbon({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        (insertMenuOpen ? insertBtnRef : colorMenu==='text' ? textColorBtnRef : highlightBtnRef).current?.focus();
         setInsertMenuOpen(false);
         setColorMenu(null);
       }
@@ -220,7 +243,7 @@ export function FormattingRibbon({
       return;
     }
     const trigger = kind === 'text' ? textColorBtnRef.current : highlightBtnRef.current;
-    setColorCoords(computePopoverCoords(trigger, 224));
+    setColorCoords(computePopoverCoords(trigger, 280));
     setInsertMenuOpen(false);
     setColorMenu(kind);
   };
@@ -239,10 +262,46 @@ export function FormattingRibbon({
     <div
       role="toolbar"
       aria-label="Document formatting ribbon"
-      className="no-print relative z-30 flex h-10 shrink-0 items-center gap-1 border-b border-[#E2E6EC] bg-[#F8F9FB] px-2 dark:border-[#2A303C] dark:bg-[#161920]"
+      className="no-print ribbon"
     >
-      {/* Horizontally scrollable controls strip for seamless mobile + desktop access */}
-      <div className="studio-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1">
+      <div className="ribbon-nav">
+        <StudioMenu label="Home" className="home-menu" trigger="Home">
+          <button onClick={()=>applyBlockStyle('paragraph')}><FileText/>Body text</button>
+          {[1,2,3].map(level=><button key={level} onClick={()=>applyBlockStyle('h'+level)}>Heading {level}</button>)}
+          <button onClick={()=>applyBlockStyle('quote')}>Quote</button>
+          <button onClick={()=>editor?.chain().focus().unsetAllMarks().run()}>Clear text formatting</button>
+          <button onClick={onOpenFindReplace}><Search/>Find and replace</button>
+        </StudioMenu>
+        <button className="studio-tool" ref={insertBtnRef} disabled={disabled} data-testid="ribbon-insert-menu"
+          onClick={toggleInsertMenu} aria-expanded={insertMenuOpen}>Insert<ChevronDown size={12}/></button>
+        <StudioMenu label="Layout" trigger={<>Layout<ChevronDown size={12}/></>}>
+          <button onClick={()=>onInspect('design')}><Palette/>Page design &amp; margins</button>
+          <button onClick={()=>onInspect('pro')}><SlidersHorizontal/>Cover, watermark &amp; variables</button>
+          <strong>Orientation</strong>
+          {(['portrait','landscape'] as const).map(o=>
+            <button key={o} className="capitalize" aria-pressed={settings.orientation===o} onClick={()=>onUpdateSettings({orientation:o})}>{o}</button>)}
+        </StudioMenu>
+        <StudioMenu label="Review" trigger={<>Review<ChevronDown size={12}/></>}>
+          <button onClick={onAddComment}><MessageSquare/>Add comment</button>
+          <button aria-pressed={suggesting} onClick={onTrack}><PenLine/>{suggesting?'Stop suggesting':'Track changes'}</button>
+          <button onClick={()=>onInspect('comments')}><CheckSquare/>Comments &amp; changes</button>
+          <button onClick={()=>onInspect('history')}><History/>Version history</button>
+        </StudioMenu>
+        <StudioMenu label="View" trigger={<>View<ChevronDown size={12}/></>}>
+          <button onClick={onPreview}><Eye/>Preview pages</button>
+          <button onClick={onCompare}><Columns2/>Compare with preview</button>
+          <button onClick={onFocus}><Maximize2/>Focus mode</button>
+          <button onClick={onToggleRuler} aria-pressed={showRuler}><Ruler/>Margin ruler</button>
+          <button onClick={onTheme}>{dark?<Sun/>:<Moon/>}{dark?'Light theme':'Dark theme'}</button>
+        </StudioMenu>
+        <div className="ribbon-utilities">
+          <button className="studio-tool" aria-label="Toggle margin ruler" title="Margin ruler" aria-pressed={showRuler} onClick={onToggleRuler}><Ruler/>Ruler</button>
+          <button className="studio-tool" data-testid="ribbon-find-btn" aria-label="Find and Replace (Ctrl+F)" onClick={onOpenFindReplace}><Search/>Find</button>
+          <button className="studio-tool" aria-label="Toggle theme" title="Toggle theme" onClick={onTheme}>{dark?<Sun/>:<Moon/>}</button>
+        </div>
+      </div>
+      <div className="format-row">
+      <div ref={strip} className="format-tools studio-scroll">
         {/* Undo / Redo */}
         <div className="flex shrink-0 items-center gap-0.5">
           <button
@@ -619,50 +678,15 @@ export function FormattingRibbon({
             <Minus className="h-3.5 w-3.5" />
           </button>
 
-          {/* Pro Blocks Insert Dropdown Trigger */}
-          <button
-            ref={insertBtnRef}
-            type="button"
-            disabled={disabled}
-            data-testid="ribbon-insert-menu"
-            onClick={toggleInsertMenu}
-            aria-expanded={insertMenuOpen}
-            className="ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded border border-[#E2E6EC] bg-white px-2 text-xs font-medium text-[#111827] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8F9FB] dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#F1F5F9] dark:hover:bg-[#2A303C]"
-          >
-            <Plus className="h-3.5 w-3.5 text-[#2563EB]" />
-            <span>Insert</span>
-            <ChevronDown className="h-3 w-3 opacity-60" />
-          </button>
         </div>
       </div>
 
-      {/* Pinned Right Controls: Ruler Toggle (desktop) + Find & Replace */}
-      <div className="flex shrink-0 items-center gap-1 border-l border-[#E2E6EC] pl-1.5 dark:border-[#2A303C]">
-        <button
-          type="button"
-          onClick={onToggleRuler}
-          aria-pressed={showRuler}
-          aria-label="Toggle margin ruler"
-          title="Toggle Top Margin Ruler"
-          className={`${btnBase.replace('inline-flex', 'hidden md:inline-flex')} ${showRuler ? btnActive : ''}`}
-        >
-          <Ruler className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenFindReplace}
-          aria-label="Find and Replace (Ctrl+F)"
-          title="Find & Replace (Ctrl+F)"
-          data-testid="ribbon-find-btn"
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E6EC] bg-white px-2 text-xs font-medium text-[#475569] transition-colors hover:border-[#CBD5E1] hover:text-[#111827] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]"
-        >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden 2xl:inline">Find &amp; Replace</span>
-          <span className="hidden xl:inline 2xl:hidden">Find</span>
-        </button>
+      {overflow && <button className="studio-tool ribbon-more" aria-label="Scroll formatting tools" title="More formatting tools"
+        onClick={()=>{
+          const el=strip.current!;
+          el.scrollTo({left:el.scrollLeft+el.clientWidth>=el.scrollWidth-2 ? 0 : el.scrollLeft+el.clientWidth*0.8});
+        }}><MoreHorizontal size={16}/></button>}
       </div>
-
       {/* Portal Color / Highlight Popover (never clips inside scrollable ribbon) */}
       {colorMenu &&
         typeof document !== 'undefined' &&
@@ -754,7 +778,7 @@ export function FormattingRibbon({
             role="menu"
             aria-label="Insert pro blocks"
             data-testid="ribbon-insert-dropdown"
-            style={{ top: `${insertCoords.top}px`, left: `${insertCoords.left}px` }}
+            style={{ top: insertCoords.top, left: insertCoords.left, maxHeight:`calc(100dvh - ${insertCoords.top + 10}px)` }}
             className="no-print fixed z-[80] max-h-[calc(100vh-110px)] w-60 max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-[#E2E6EC] bg-white py-1.5 text-xs text-[#111827] shadow-2xl dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#F1F5F9]"
           >
             <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">

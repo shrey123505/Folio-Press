@@ -1,3 +1,5 @@
+import { StudioDialog } from './components/StudioControls';
+import type { RightInspectorTab } from './types/document';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '@tiptap/react';
 import { X } from 'lucide-react';
@@ -89,7 +91,7 @@ export default function App() {
   const [snapshots, setSnapshots] = useState<DocumentSnapshot[]>([]);
   const [prefs, setPrefs] = useState<StudioPreferences>(() => {
     const base = createDefaultPreferences('', []);
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    if (typeof window !== 'undefined' && window.innerWidth < 1200) {
       return { ...base, leftRailOpen: false, inspectorOpen: false };
     }
     return base;
@@ -123,6 +125,10 @@ export default function App() {
   const [linkUrlInput, setLinkUrlInput] = useState('');
   const [selectionWords, setSelectionWords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [confirmation, confirmAction] = useState<{message:string; run:()=>void} | null>(null);
+  const [mobileRuler, setMobileRuler] = useState(false);
+  const [phoneZoom, setPhoneZoom] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [, setEditorTick] = useState(0);
@@ -142,23 +148,27 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+    typeof window !== 'undefined' ? window.innerWidth < 1200 : false
   );
 
+  const desktopPanels = useRef<Pick<StudioPreferences,'leftRailOpen'|'inspectorOpen'> | null>(null);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mobileMq = window.matchMedia('(max-width: 767px)');
-    const compactMq = window.matchMedia('(max-width: 1023px)');
+    const compactMq = window.matchMedia('(max-width: 1199px)');
 
     const syncViewport = () => {
       setIsMobileViewport(mobileMq.matches);
       setIsCompactViewport(compactMq.matches);
-      if (compactMq.matches) {
-        setPrefs((prev) =>
-          prev.leftRailOpen || prev.inspectorOpen
-            ? { ...prev, leftRailOpen: false, inspectorOpen: false }
-            : prev
-        );
+      if (compactMq.matches && !desktopPanels.current) {
+        setPrefs(prev => {
+          desktopPanels.current = {leftRailOpen:prev.leftRailOpen, inspectorOpen:prev.inspectorOpen};
+          return {...prev,leftRailOpen:false,inspectorOpen:false};
+        });
+      } else if (!compactMq.matches && desktopPanels.current) {
+        const panels = desktopPanels.current;
+        desktopPanels.current = null;
+        setPrefs(prev=>({...prev,...panels}));
       }
     };
 
@@ -170,12 +180,41 @@ export default function App() {
     };
   }, []);
 
+  // Keep keyboard navigation inside the compact drawer while it obscures the canvas.
+  useEffect(() => {
+    if (!isCompactViewport || prefs.zenMode || !bootstrapped) return;
+    const drawer = document.querySelector<HTMLElement>('.studio aside');
+    if (!drawer) return;
+    const trigger = document.activeElement;
+    const controls = () => [...drawer.querySelectorAll<HTMLElement>(
+      'button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]'
+    )].filter(el => el.offsetWidth > 1);
+    if (!drawer.contains(trigger)) controls()[0]?.focus({preventScroll:true});
+    const cycle = (event:KeyboardEvent) => {
+      if (event.key!=='Tab'||document.querySelector('dialog[open],[aria-modal=true]')) return;
+      const items=controls();
+      if(event.shiftKey ? document.activeElement===items[0] : document.activeElement===items.at(-1)){
+        event.preventDefault();
+        (event.shiftKey ? items.at(-1) : items[0])?.focus();
+      }
+    };
+    document.addEventListener('keydown',cycle);
+    return ()=>{
+      document.removeEventListener('keydown',cycle);
+      if(trigger instanceof HTMLElement && trigger.isConnected && document.activeElement===document.body)
+        trigger.focus({preventScroll:true});
+    };
+  },[isCompactViewport,bootstrapped,prefs.zenMode,prefs.leftRailOpen,prefs.inspectorOpen]);
+
   // Load workspace from IndexedDB + check optional server AI status
   useEffect(() => {
     let active = true;
     loadWorkspaceFromDb().then((loaded) => {
       if (!active) return;
-      const compactNow = typeof window !== 'undefined' && window.innerWidth < 1024;
+      const compactNow = typeof window !== 'undefined' && window.innerWidth < 1200;
+      if (compactNow) desktopPanels.current = {
+        leftRailOpen:loaded.preferences.leftRailOpen, inspectorOpen:loaded.preferences.inspectorOpen
+      };
       setDocuments(loaded.documents);
       setFolders(loaded.folders);
       setSnippets(loaded.snippets);
@@ -185,10 +224,6 @@ export default function App() {
               ...loaded.preferences,
               leftRailOpen: false,
               inspectorOpen: false,
-              viewMode:
-                loaded.preferences.viewMode === 'compare'
-                  ? 'write'
-                  : loaded.preferences.viewMode,
             }
           : loaded.preferences
       );
@@ -266,7 +301,7 @@ export default function App() {
     }
     setSaveState('saving');
     const timer = window.setTimeout(() => {
-      saveWorkspaceToDb(documents, folders, prefs).then((ok) => {
+      saveWorkspaceToDb(documents, folders, desktopPanels.current ? {...prefs,...desktopPanels.current} : prefs).then((ok) => {
         setSaveState(ok ? 'saved' : 'memory');
       });
       if (localSyncHandle) {
@@ -326,7 +361,10 @@ export default function App() {
   }, []);
 
   const updatePrefs = useCallback((patch: Partial<StudioPreferences>) => {
-    setPrefs((prev) => ({ ...prev, ...patch }));
+    setPrefs((prev) => ({
+      ...prev, ...patch,
+      ...(window.innerWidth < 1200 && patch.inspectorOpen ? {leftRailOpen:false} : {}),
+    }));
   }, []);
 
   const handleViewModeChange = useCallback(
@@ -351,7 +389,7 @@ export default function App() {
         const saved = prePreviewSidebarsRef.current;
         prePreviewSidebarsRef.current = null;
         if (prev.viewMode !== 'write' && saved) {
-          const compactNow = typeof window !== 'undefined' && window.innerWidth < 1024;
+          const compactNow = typeof window !== 'undefined' && window.innerWidth < 1200;
           return {
             ...prev,
             viewMode: 'write',
@@ -369,7 +407,7 @@ export default function App() {
   const handleToggleLeftRail = useCallback(() => {
     setPrefs((prev) => {
       const nextOpen = !prev.leftRailOpen;
-      const compactNow = typeof window !== 'undefined' && window.innerWidth < 1024;
+      const compactNow = typeof window !== 'undefined' && window.innerWidth < 1200;
       return {
         ...prev,
         leftRailOpen: nextOpen,
@@ -381,7 +419,7 @@ export default function App() {
   const handleToggleInspector = useCallback(() => {
     setPrefs((prev) => {
       const nextOpen = !prev.inspectorOpen;
-      const compactNow = typeof window !== 'undefined' && window.innerWidth < 1024;
+      const compactNow = typeof window !== 'undefined' && window.innerWidth < 1200;
       return {
         ...prev,
         inspectorOpen: nextOpen,
@@ -852,7 +890,7 @@ export default function App() {
       const filename = await exportWorkspaceFolioZip({ documents, folders, snippets });
       showNotice(`Downloaded workspace backup ${filename}`);
     } catch {
-      showNotice('Workspace backup failed.');
+      setFailure('Workspace backup failed. Check available storage and try again.');
     } finally {
       setIsExporting(false);
     }
@@ -861,6 +899,11 @@ export default function App() {
   // Global Studio Keyboard Shortcuts: Ctrl+K, Ctrl+F/H, Ctrl+/, Ctrl+J, Ctrl+Alt+M, F11, Escape
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      if (e.key==='Escape' && !document.querySelector('[aria-modal=true]') && document.querySelector('[data-testid=mobile-drawer-backdrop]')) {
+        updatePrefs({leftRailOpen:false,inspectorOpen:false});
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -924,7 +967,7 @@ export default function App() {
   const handleSelectDocument = useCallback((id: string) => {
     setPendingComment(null);
     setActiveCommentId(null);
-    const compactNow = typeof window !== 'undefined' && window.innerWidth < 1024;
+    const compactNow = typeof window !== 'undefined' && window.innerWidth < 1200;
     setPrefs((prev) => {
       const tabs = prev.openTabIds.includes(id)
         ? prev.openTabIds
@@ -957,6 +1000,7 @@ export default function App() {
         activeDocId: created.id,
         openTabIds: [...prev.openTabIds, created.id],
       }));
+      if (window.innerWidth < 1200) updatePrefs({leftRailOpen:false,inspectorOpen:false});
       setTemplateModalOpen(false);
       showNotice(`Created "${created.title}" from ${template.name}.`);
     },
@@ -1222,8 +1266,8 @@ export default function App() {
       try {
         const filename = await exportDocument(activeDoc, format);
         showNotice(`Downloaded ${filename}`);
-      } catch {
-        showNotice('Export failed. Please try again.');
+      } catch (error) {
+        setFailure('Could not export '+format.toUpperCase()+'. '+(error instanceof Error ? error.message : 'Please try again.'));
       } finally {
         setIsExporting(false);
       }
@@ -1233,12 +1277,12 @@ export default function App() {
 
   const handlePrintVectorPdf = useCallback(() => {
     if (!activeDoc) return;
-    void printVectorPdf(activeDoc);
+    void printVectorPdf(activeDoc).catch(()=>setFailure('Could not prepare the print view. Please try again.'));
   }, [activeDoc]);
 
   const handleJumpToHeading = useCallback(
     (headingIndex: number) => {
-      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      if (typeof window !== 'undefined' && window.innerWidth < 1200) {
         updatePrefs({ leftRailOpen: false });
       }
       if (prefs.viewMode === 'preview') {
@@ -1261,6 +1305,7 @@ export default function App() {
 
   const handleJumpToPage = useCallback(
     (pageIndex: number) => {
+      if (window.innerWidth < 1200) updatePrefs({leftRailOpen:false});
       setCurrentPage(pageIndex + 1);
       if (prefs.viewMode === 'write') {
         handleViewModeChange('preview');
@@ -1377,10 +1422,12 @@ export default function App() {
     [activeDoc?.contentHtml]
   );
 
-  if (!activeDoc) return null;
+  const inspect = (inspectorTab:RightInspectorTab) => updatePrefs({ inspectorOpen:true, inspectorTab });
+  const closeDrawers = () => updatePrefs({leftRailOpen:false, inspectorOpen:false});
+  if (!bootstrapped || !activeDoc) return <div className="grid h-dvh place-items-center" role="status">Opening Folio Press…</div>;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#ECEEF2] text-[#111827] dark:bg-[#0F1115] dark:text-[#F1F5F9]">
+    <div className="studio flex h-dvh flex-col overflow-hidden bg-[#ECEEF2] text-[#111827] dark:bg-[#0F1115] dark:text-[#F1F5F9]">
       {/* Hidden PC Image Picker for Smart Images */}
       <input
         ref={imageFileInputRef}
@@ -1392,9 +1439,11 @@ export default function App() {
         className="hidden"
       />
 
-      {/* Zone 1: Slim 44px Top Header + Multi-Document Tabs + 3-Way Collaboration Mode */}
+      {/* Zone 1: Studio header + Multi-Document Tabs + 3-Way Collaboration Mode */}
       {!prefs.zenMode && (
         <TopBar
+          saveState={saveState}
+          onCopilot={()=>inspect('ai')}
           openTabs={openTabs}
           activeDocId={activeDoc.id}
           onSelectTab={handleSelectDocument}
@@ -1439,14 +1488,23 @@ export default function App() {
         </button>
       )}
 
-      {/* Zone 2: Clean 40px Single-Row Formatting Ribbon + Contextual Smart Table Bar */}
+      {/* Zone 2: Formatting Ribbon + Contextual Smart Table Bar */}
       {!prefs.zenMode && prefs.viewMode !== 'preview' && documentMode !== 'viewing' && (
         <>
           <FormattingRibbon
             editor={editor}
             settings={activeDoc.settings}
-            showRuler={prefs.showRuler ?? true}
-            onToggleRuler={() => updatePrefs({ showRuler: !(prefs.showRuler ?? true) })}
+            onInspect={inspect}
+            onAddComment={handleStartCommentFromSelection}
+            suggesting={documentMode==='suggesting'}
+            onTrack={()=>updatePrefs({documentMode:documentMode==='suggesting'?'editing':'suggesting'})}
+            onFocus={()=>updatePrefs({zenMode:true})}
+            onPreview={()=>handleViewModeChange('preview')}
+            onCompare={()=>handleViewModeChange('compare')}
+            onTheme={()=>updatePrefs({theme:prefs.theme==='dark'?'light':'dark'})}
+            dark={prefs.theme==='dark'}
+            showRuler={isMobileViewport ? mobileRuler : prefs.showRuler ?? true}
+            onToggleRuler={() => isMobileViewport ? setMobileRuler(!mobileRuler) : updatePrefs({ showRuler: !(prefs.showRuler ?? true) })}
             onUpdateSettings={handleUpdateSettings}
             onOpenFindReplace={() => setFindReplaceOpen(true)}
             onOpenLinkPrompt={openLinkPrompt}
@@ -1465,14 +1523,14 @@ export default function App() {
             aria-label="Close sidebar overlay"
             data-testid="mobile-drawer-backdrop"
             onClick={() => updatePrefs({ leftRailOpen: false, inspectorOpen: false })}
-            className="no-print fixed inset-0 z-40 bg-black/45 backdrop-blur-[1px] lg:hidden"
+            className="no-print fixed inset-0 z-40 bg-black/45"
           />
         )}
 
         {!prefs.zenMode && (
           <LeftRail
             open={prefs.leftRailOpen}
-            onClose={() => updatePrefs({ leftRailOpen: false })}
+            onClose={closeDrawers}
             activeTab={prefs.leftRailTab}
             onTabChange={(leftRailTab) => updatePrefs({ leftRailTab })}
             documents={documents}
@@ -1483,23 +1541,27 @@ export default function App() {
             pageCount={totalPagesWithCover}
             onSelectDocument={handleSelectDocument}
             onOpenTemplates={() => setTemplateModalOpen(true)}
-            onImportFile={handleImportFile}
+            onImportFile={file=>{
+              if (/\.(folio|zip)$/i.test(file.name)) {
+                confirmAction({message:'Restore this backup? Documents with matching IDs will be replaced.',run:()=>handleImportFile(file)});
+              } else void handleImportFile(file);
+            }}
             onExportWorkspaceZip={handleExportWorkspaceZip}
             onInsertSnippet={(snip) => {
               handleInsertSnippet(snip);
               if (isCompactViewport) updatePrefs({ leftRailOpen: false });
             }}
-            onDeleteSnippet={handleDeleteSnippet}
+            onDeleteSnippet={(id)=>confirmAction({message:"Delete this reusable snippet?",run:()=>handleDeleteSnippet(id)})}
             onToggleStar={handleToggleStar}
             onDuplicateDocument={handleDuplicateDocument}
             onMoveToFolder={handleMoveToFolder}
             onTrashDocument={handleTrashDocument}
             onRestoreDocument={handleRestoreDocument}
-            onPermanentlyDelete={handlePermanentlyDelete}
-            onEmptyTrash={handleEmptyTrash}
+            onPermanentlyDelete={(id)=>confirmAction({message:"Permanently delete this document? This cannot be undone.",run:()=>handlePermanentlyDelete(id)})}
+            onEmptyTrash={()=>confirmAction({message:"Permanently delete every document in the trash? This cannot be undone.",run:()=>handleEmptyTrash()})}
             onCreateFolder={handleCreateFolder}
             onRenameFolder={handleRenameFolder}
-            onDeleteFolder={handleDeleteFolder}
+            onDeleteFolder={(id)=>confirmAction({message:"Delete this folder? Its documents will remain in All Documents.",run:()=>handleDeleteFolder(id)})}
             onJumpToHeading={handleJumpToHeading}
             onJumpToPage={handleJumpToPage}
             localSyncSupported={localSyncSupported}
@@ -1520,12 +1582,13 @@ export default function App() {
 
           {prefs.viewMode === 'write' && (
             <div className="studio-scroll h-full w-full overflow-auto">
+              <div className="min-h-full" style={isMobileViewport && phoneZoom !== 1 ? {width:'100vw',zoom:phoneZoom}:undefined}>
               <div
                 className={`flex min-h-full flex-col ${
                   isMobileViewport || prefs.fitWidth ? 'min-w-0 w-full' : 'min-w-fit'
                 }`}
               >
-                {(prefs.showRuler ?? true) && !prefs.zenMode && !isMobileViewport && (
+                {(isMobileViewport ? mobileRuler : prefs.showRuler ?? true) && !prefs.zenMode && (
                   <MarginRuler
                     settings={activeDoc.settings}
                     zoom={prefs.zoom}
@@ -1563,11 +1626,13 @@ export default function App() {
                   onNotify={showNotice}
                 />
               </div>
+              </div>
             </div>
           )}
 
           {prefs.viewMode === 'preview' && (
             <div className="studio-scroll h-full w-full overflow-auto">
+              <div className="min-h-full" style={isMobileViewport && phoneZoom !== 1 ? {width:'100vw',zoom:phoneZoom}:undefined}>
               <DocumentPreview
                 doc={activeDoc}
                 theme={prefs.theme}
@@ -1577,11 +1642,12 @@ export default function App() {
                 isMobile={isMobileViewport}
                 onPrintVectorPdf={handlePrintVectorPdf}
               />
+              </div>
             </div>
           )}
 
           {prefs.viewMode === 'compare' && (
-            <div className="grid h-full w-full grid-cols-1 divide-[#E2E6EC] lg:grid-cols-2 lg:divide-x dark:divide-[#2A303C]">
+            <div className="grid h-full w-full grid-cols-1 grid-rows-2 md:grid-rows-1 md:grid-cols-2 divide-[#E2E6EC] lg:grid-cols-2 lg:divide-x dark:divide-[#2A303C]">
               <div className="studio-scroll h-full min-w-0 overflow-auto">
                 <PaperEditor
                   doc={activeDoc}
@@ -1610,7 +1676,7 @@ export default function App() {
                   onNotify={showNotice}
                 />
               </div>
-              <div className="studio-scroll hidden h-full min-w-0 overflow-auto bg-[#E4E7ED] lg:block dark:bg-[#0B0D11]">
+              <div className="studio-scroll h-full min-w-0 overflow-auto bg-[#E4E7ED] lg:block dark:bg-[#0B0D11]">
                 <DocumentPreview
                   doc={activeDoc}
                   theme={prefs.theme}
@@ -1629,7 +1695,7 @@ export default function App() {
         {!prefs.zenMode && (
           <RightInspector
             open={prefs.inspectorOpen}
-            onClose={() => updatePrefs({ inspectorOpen: false })}
+            onClose={closeDrawers}
             activeTab={prefs.inspectorTab ?? 'design'}
             onTabChange={(inspectorTab) => updatePrefs({ inspectorTab })}
             doc={activeDoc}
@@ -1643,8 +1709,8 @@ export default function App() {
             onDarkPaperModeChange={(darkPaperMode) => updatePrefs({ darkPaperMode })}
             snapshots={snapshots}
             onSaveCheckpoint={handleSaveCheckpoint}
-            onRestoreSnapshot={handleRestoreSnapshot}
-            onDeleteSnapshot={handleDeleteSnapshot}
+            onRestoreSnapshot={(snapshot)=>confirmAction({message:"Restore this version? Your current work will be saved as a checkpoint.",run:()=>handleRestoreSnapshot(snapshot)})}
+            onDeleteSnapshot={(id)=>confirmAction({message:"Delete this checkpoint permanently?",run:()=>handleDeleteSnapshot(id)})}
             trackedChanges={trackedChanges}
             activeCommentId={activeCommentId}
             pendingCommentAnchor={pendingComment?.anchorText ?? null}
@@ -1652,20 +1718,21 @@ export default function App() {
             onCancelPendingComment={() => setPendingComment(null)}
             onReplyComment={handleReplyComment}
             onToggleResolveComment={handleToggleResolveComment}
-            onDeleteComment={handleDeleteComment}
+            onDeleteComment={(id)=>confirmAction({message:"Delete this comment and its replies?",run:()=>handleDeleteComment(id)})}
             onJumpToComment={handleJumpToComment}
             onAcceptChange={handleAcceptChange}
             onRejectChange={handleRejectChange}
-            onAcceptAllChanges={handleAcceptAllChanges}
-            onRejectAllChanges={handleRejectAllChanges}
+            onAcceptAllChanges={()=>confirmAction({message:"Accept all pending suggestions?",run:()=>handleAcceptAllChanges()})}
+            onRejectAllChanges={()=>confirmAction({message:"Reject all pending suggestions?",run:()=>handleRejectAllChanges()})}
             onJumpToChange={handleJumpToChange}
             aiStatus={aiStatus}
+            readOnly={documentMode==='viewing'}
             onAiInsertMarkdown={handleAiInsertMarkdownFromPanel}
           />
         )}
       </div>
 
-      {/* Zone 5: Bottom 30px Micro Status Bar */}
+      {/* Zone 5: Status Bar */}
       <StatusBar
         words={stats.words}
         characters={stats.characters}
@@ -1675,15 +1742,26 @@ export default function App() {
         totalPages={totalPagesWithCover}
         settings={activeDoc.settings}
         saveState={saveState}
-        notice={notice}
-        zoom={prefs.zoom}
-        fitWidth={prefs.fitWidth}
-        onZoomChange={(zoom) => updatePrefs({ zoom, fitWidth: false })}
-        onToggleFitWidth={() => updatePrefs({ fitWidth: !prefs.fitWidth })}
+        notice={isExporting ? 'Preparing download…' : notice}
+        zoom={isMobileViewport ? phoneZoom : prefs.zoom}
+        fitWidth={isMobileViewport ? phoneZoom === 1 : prefs.fitWidth}
+        onZoomChange={(zoom) => isMobileViewport ? setPhoneZoom(zoom) : updatePrefs({ zoom, fitWidth: false })}
+        onToggleFitWidth={() => isMobileViewport ? setPhoneZoom(1) : updatePrefs({ fitWidth: !prefs.fitWidth })}
         zenMode={prefs.zenMode}
         onToggleZenMode={() => updatePrefs({ zenMode: !prefs.zenMode })}
       />
 
+      {confirmation && <StudioDialog title="Confirm action" onClose={()=>confirmAction(null)}>
+        <p className="dialog-copy">{confirmation.message}</p>
+        <div className="dialog-actions">
+          <button data-initial-focus onClick={()=>confirmAction(null)}>Cancel</button>
+          <button className="danger" onClick={()=>{confirmation.run(); confirmAction(null);}}>Confirm</button>
+        </div>
+      </StudioDialog>}
+      {failure && <StudioDialog title="Export failed" onClose={()=>setFailure(null)}>
+        <p role="alert" className="dialog-copy">{failure}</p>
+        <div className="dialog-actions"><button onClick={()=>setFailure(null)}>Dismiss</button></div>
+      </StudioDialog>}
       {/* Modals & Power Overlays */}
       <TemplateModal
         open={templateModalOpen}

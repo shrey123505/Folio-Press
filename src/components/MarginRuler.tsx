@@ -34,7 +34,7 @@ export function MarginRuler({
   const indentPct = ((margins.left + indentMm) / dims.width) * 100;
 
   const startDrag = (
-    event: React.MouseEvent,
+    event: React.PointerEvent,
     kind: 'left' | 'right' | 'indent'
   ) => {
     event.preventDefault();
@@ -42,7 +42,7 @@ export function MarginRuler({
     if (!track) return;
     const rect = track.getBoundingClientRect();
 
-    const onMove = (moveEvent: MouseEvent) => {
+    const onMove = (moveEvent: PointerEvent) => {
       const ratio = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width));
       const posMm = ratio * dims.width;
 
@@ -65,12 +65,14 @@ export function MarginRuler({
     };
 
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
     };
 
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   // Suppress tick labels that sit too close to the blue/teal margin & indent triangles
@@ -112,7 +114,7 @@ export function MarginRuler({
   return (
     <div
       data-testid="margin-ruler"
-      className="no-print sticky top-0 z-20 hidden h-8 min-w-full shrink-0 items-center justify-center border-b border-[#E2E6EC] bg-[#F8F9FB]/95 px-12 backdrop-blur-xs md:flex dark:border-[#2A303C] dark:bg-[#161920]/95"
+      className="no-print sticky top-0 z-20 flex h-8 min-w-full shrink-0 items-center justify-center border-b border-[#E2E6EC] bg-[#F8F9FB]/95 px-12 backdrop-blur-xs md:flex dark:border-[#2A303C] dark:bg-[#161920]/95"
     >
       <div
         className="relative flex shrink-0 items-center"
@@ -177,11 +179,11 @@ export function MarginRuler({
           <button
             type="button"
             data-testid="ruler-indent-marker"
-            onMouseDown={(e) => startDrag(e, 'indent')}
+            onPointerDown={(e) => startDrag(e, 'indent')}
             style={{ left: `${indentPct}%` }}
             aria-label={`First-line indent ${indentMm} mm`}
             title={`Drag paragraph first-line indent (${indentMm} mm)`}
-            className="absolute -top-[1px] -ml-[5px] h-2 w-2.5 cursor-ew-resize focus:outline-none"
+            className="absolute -top-[1px] -ml-[5px] h-2 w-2.5 touch-none cursor-ew-resize focus:outline-none"
           >
             <svg viewBox="0 0 10 8" className="h-full w-full fill-[#0F766E]">
               <polygon points="0,0 10,0 5,8" />
@@ -192,11 +194,11 @@ export function MarginRuler({
           <button
             type="button"
             data-testid="ruler-left-marker"
-            onMouseDown={(e) => startDrag(e, 'left')}
+            onPointerDown={(e) => startDrag(e, 'left')}
             style={{ left: `${leftPct}%` }}
             aria-label={`Left margin ${margins.left} mm`}
             title={`Drag left margin (${margins.left} mm)`}
-            className="absolute -bottom-[1px] -ml-[5px] h-2 w-2.5 cursor-ew-resize focus:outline-none"
+            className="absolute -bottom-[1px] -ml-[5px] h-2 w-2.5 touch-none cursor-ew-resize focus:outline-none"
           >
             <svg viewBox="0 0 10 8" className="h-full w-full fill-[#2563EB]">
               <polygon points="5,0 10,8 0,8" />
@@ -207,11 +209,11 @@ export function MarginRuler({
           <button
             type="button"
             data-testid="ruler-right-marker"
-            onMouseDown={(e) => startDrag(e, 'right')}
+            onPointerDown={(e) => startDrag(e, 'right')}
             style={{ right: `${rightPct}%` }}
             aria-label={`Right margin ${margins.right} mm`}
             title={`Drag right margin (${margins.right} mm)`}
-            className="absolute -bottom-[1px] -mr-[5px] h-2 w-2.5 cursor-ew-resize focus:outline-none"
+            className="absolute -bottom-[1px] -mr-[5px] h-2 w-2.5 touch-none cursor-ew-resize focus:outline-none"
           >
             <svg viewBox="0 0 10 8" className="h-full w-full fill-[#2563EB]">
               <polygon points="5,0 10,8 0,8" />

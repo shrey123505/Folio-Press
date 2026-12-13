@@ -165,7 +165,7 @@ export function FindReplaceBar({ open, editor, onClose }: FindReplaceBarProps) {
       </div>
 
       <div className="mt-2 flex items-center justify-between text-[11px] text-[#64748B] tabular-nums dark:text-[#94A3B8]">
-        <span data-testid="find-match-count">
+        <span aria-live="polite" data-testid="find-match-count">
           {query
             ? matches.length > 0
               ? `${activeIndex + 1} of ${matches.length}`
@@ -205,7 +205,7 @@ export function FindReplaceBar({ open, editor, onClose }: FindReplaceBarProps) {
         />
         <button
           type="button"
-          disabled={matches.length === 0}
+          disabled={!editor?.isEditable || matches.length === 0}
           onClick={handleReplaceOne}
           className="rounded border border-[#E2E6EC] bg-white px-2 py-1 text-[11px] font-medium text-[#111827] hover:bg-[#F8F9FB] disabled:opacity-35 dark:border-[#2A303C] dark:bg-[#161920] dark:text-[#F1F5F9] dark:hover:bg-[#2A303C]"
         >
@@ -213,7 +213,7 @@ export function FindReplaceBar({ open, editor, onClose }: FindReplaceBarProps) {
         </button>
         <button
           type="button"
-          disabled={matches.length === 0}
+          disabled={!editor?.isEditable || matches.length === 0}
           onClick={handleReplaceAll}
           className="rounded bg-[#2563EB] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-35"
         >

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  Archive,
+  Files, ListTree, Layers, FileText, Archive,
   Bookmark,
   Copy,
   FilePlus2,
@@ -208,10 +208,10 @@ export function LeftRail({
       >
         {(
           [
-            { id: 'files', label: 'Files' },
-            { id: 'outline', label: 'Outline' },
-            { id: 'pages', label: 'Pages' },
-            { id: 'snippets', label: 'Snippets' },
+            { id: 'files', icon:Files, label: 'Files' },
+            { id: 'outline', icon:ListTree, label: 'Outline' },
+            { id: 'pages', icon:Layers, label: 'Pages' },
+            { id: 'snippets', icon:Bookmark, label: 'Snippets' },
           ] as const
         ).map((tab) => {
           const active = activeTab === tab.id;
@@ -229,7 +229,7 @@ export function LeftRail({
                   : 'text-[#64748B] hover:text-[#111827] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]'
               }`}
             >
-              {tab.label}
+              <tab.icon size={16}/>{tab.label}
             </button>
           );
         })}
@@ -276,7 +276,7 @@ export function LeftRail({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search documents"
-                placeholder="Filter files..."
+                placeholder="Search documents"
                 className="w-full rounded-md border border-[#E2E6EC] bg-white py-1.5 pl-8 pr-2.5 text-xs text-[#111827] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#F1F5F9]"
               />
             </div>
@@ -287,7 +287,7 @@ export function LeftRail({
             <div className="space-y-0.5">
               <button
                 type="button"
-                onClick={() => setSelectedFolderId('all')}
+                aria-pressed={selectedFolderId==='all'} onClick={() => setSelectedFolderId('all')}
                 className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
                   selectedFolderId === 'all'
                     ? 'bg-white text-[#111827] shadow-2xs dark:bg-[#1E222B] dark:text-[#F1F5F9]'
@@ -303,7 +303,7 @@ export function LeftRail({
 
               <button
                 type="button"
-                onClick={() => setSelectedFolderId('starred')}
+                aria-pressed={selectedFolderId==='starred'} onClick={() => setSelectedFolderId('starred')}
                 className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
                   selectedFolderId === 'starred'
                     ? 'bg-white text-[#111827] shadow-2xs dark:bg-[#1E222B] dark:text-[#F1F5F9]'
@@ -319,7 +319,7 @@ export function LeftRail({
 
               <button
                 type="button"
-                onClick={() => setSelectedFolderId('trash')}
+                aria-pressed={selectedFolderId==='trash'} onClick={() => setSelectedFolderId('trash')}
                 className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
                   selectedFolderId === 'trash'
                     ? 'bg-white text-[#111827] shadow-2xs dark:bg-[#1E222B] dark:text-[#F1F5F9]'
@@ -488,7 +488,7 @@ export function LeftRail({
                     ? 'Trash is empty.'
                     : normalizedQuery
                     ? `No matches for "${searchQuery}".`
-                    : 'No documents in this view.'}
+                    : selectedFolderId==='starred' ? 'Star a document to find it here.' : 'Assign a document to this folder from All Documents.'}
                 </div>
               ) : (
                 <ul className="space-y-1" data-testid="document-list">
@@ -506,17 +506,17 @@ export function LeftRail({
 
                     return (
                       <li
-                        key={doc.id}
+                        key={doc.id} aria-current={isActive}
                         className={`group rounded-lg border transition-colors ${
                           isActive
                             ? 'border-[#E2E6EC] bg-white shadow-2xs dark:border-[#2A303C] dark:bg-[#1E222B]'
                             : 'border-transparent hover:bg-white/70 dark:hover:bg-[#1E222B]/60'
                         }`}
                       >
-                        <div className="flex items-start gap-1 p-2">
+                        <div className="file-row"><FileText size={17}/>
                           <button
                             type="button"
-                            disabled={Boolean(doc.trashedAt)}
+                            title={displayTitle} disabled={Boolean(doc.trashedAt)}
                             onClick={() => onSelectDocument(doc.id)}
                             className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-blue-600"
                           >
@@ -644,7 +644,7 @@ export function LeftRail({
                 >
                   <FolderSync className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
-                    {localSyncSupported ? 'Local Folder Sync' : 'Folder Sync (Chrome)'}
+                    {localSyncSupported ? 'Folder sync' : 'Folder Sync (Chrome)'}
                   </span>
                 </button>
               )}
@@ -658,7 +658,7 @@ export function LeftRail({
                 className="inline-flex h-7.5 shrink-0 items-center gap-1 rounded-md border border-[#E2E6EC] bg-white px-2 text-[11px] font-medium text-[#475569] transition-colors hover:border-[#2563EB] hover:text-[#111827] dark:border-[#2A303C] dark:bg-[#1E222B] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]"
               >
                 <Archive className="h-3.5 w-3.5" />
-                <span>.folio</span>
+                <span>Backup</span>
               </button>
             </div>
             {localSyncStatus && (
